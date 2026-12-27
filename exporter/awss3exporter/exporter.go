@@ -84,8 +84,9 @@ func (e *s3Exporter) start(ctx context.Context, host component.Host) error {
 	return nil
 }
 
-func (*s3Exporter) Capabilities() consumer.Capabilities {
-	return consumer.Capabilities{MutatesData: false}
+func (e *s3Exporter) Capabilities() consumer.Capabilities {
+	// OTLP profile marshalers replace strings with dictionary references in place.
+	return consumer.Capabilities{MutatesData: e.signalType == "profiles"}
 }
 
 func (e *s3Exporter) ConsumeMetrics(ctx context.Context, md pmetric.Metrics) error {
@@ -122,19 +123,11 @@ func (e *s3Exporter) ConsumeProfiles(ctx context.Context, pd pprofile.Profiles) 
 		return nil
 	}
 
-	opts := e.getUploadOpts(pd.ResourceProfiles().At(0).Resource())
-	// OTLP profile marshalers replace string attributes with dictionary references.
-	// Preserve the original request (including its routing attributes) for retries.
-	if !pd.IsReadOnly() {
-		cloned := pprofile.NewProfiles()
-		pd.CopyTo(cloned)
-		pd = cloned
-	}
 	buf, err := e.marshaler.MarshalProfiles(pd)
 	if err != nil {
 		return err
 	}
-	return e.uploader.Upload(ctx, buf, opts)
+	return e.uploader.Upload(ctx, buf, nil)
 }
 
 func (e *s3Exporter) ConsumeTraces(ctx context.Context, traces ptrace.Traces) error {

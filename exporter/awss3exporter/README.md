@@ -55,7 +55,8 @@ The following exporter configuration parameters are supported.
 
 ### Marshaler
 
-Marshaler determines the format of data sent to AWS S3. Currently, the following marshalers are implemented:
+Marshaler determines the format of data sent to AWS S3. Profiles support `otlp_json` and `otlp_proto`.
+Currently, the following marshalers are implemented:
 
 - `otlp_json` (default): the [OpenTelemetry Protocol format](https://github.com/open-telemetry/opentelemetry-proto), represented as json.
 - `otlp_proto`: the [OpenTelemetry Protocol format](https://github.com/open-telemetry/opentelemetry-proto), represented as Protocol Buffers. A single protobuf message is written into each object.
@@ -118,6 +119,9 @@ exporters:
 ```
 
 ### resource_attrs_to_s3
+
+Profiles do not support `resource_attrs_to_s3`. Set `s3_bucket` and `s3_prefix` under `s3uploader` instead.
+
 - `s3_bucket`: Defines which resource attribute's value should be used as the S3 bucket.
   When this option is set, it dynamically overrides `s3uploader/s3_bucket`. 
   If the specified resource attribute exists in the data,  
@@ -153,7 +157,8 @@ exporters:
     timeout: 20s      
 ```
 
-Logs and traces will be stored inside 'databucket' in the following path format.
+Logs, metrics, traces, and profiles use the following path in `databucket`.
+For example, a profile object using the default marshaler is named `profiles_<id>.json`.
 
 ```console
 metric/year=YYYY/month=MM/day=DD/hour=HH/minute=mm

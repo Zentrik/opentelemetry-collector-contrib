@@ -13,7 +13,6 @@ import (
 	"go.opentelemetry.io/collector/config/configoptional"
 	"go.opentelemetry.io/collector/config/configretry"
 	"go.opentelemetry.io/collector/consumer"
-	"go.opentelemetry.io/collector/consumer/xconsumer"
 	"go.opentelemetry.io/collector/exporter"
 	"go.opentelemetry.io/collector/exporter/exporterhelper"
 	"go.opentelemetry.io/collector/exporter/exporterhelper/xexporterhelper"
@@ -39,11 +38,6 @@ type baseLogsExporter struct {
 type baseTracesExporter struct {
 	component.Component
 	consumer.Traces
-}
-
-type baseProfilesExporter struct {
-	component.Component
-	xconsumer.Profiles
 }
 
 // NewFactory creates a factory for S3 exporter.
@@ -220,27 +214,19 @@ func createProfilesExporter(ctx context.Context,
 		return nil, errors.New("profiles require otlp_proto, otlp_json or a compatible encoding extension")
 	}
 
+	// Splitting by resource would copy the entire shared profile dictionary to each destination.
+	if len(cfg.ResourceAttrsToS3.routingKeys()) != 0 {
+		return nil, errors.New("resource_attrs_to_s3 is not supported for profiles")
+	}
+
 	s3Exporter := newS3Exporter(cfg, "profiles", params)
-	profilesExporter, err := xexporterhelper.NewProfiles(ctx, params, cfg, s3Exporter.ConsumeProfiles,
+	return xexporterhelper.NewProfiles(ctx, params, cfg, s3Exporter.ConsumeProfiles,
 		exporterhelper.WithStart(s3Exporter.start),
-		exporterhelper.WithQueue(s3QueueSettings(cfg)),
+		exporterhelper.WithCapabilities(s3Exporter.Capabilities()),
+		exporterhelper.WithQueue(cfg.QueueSettings),
 		exporterhelper.WithRetry(cfg.BackOffConfig),
 		exporterhelper.WithTimeout(cfg.TimeoutSettings),
 	)
-	if err != nil {
-		return nil, err
-	}
-
-	routingKeys := cfg.ResourceAttrsToS3.routingKeys()
-	if len(routingKeys) == 0 {
-		return profilesExporter, nil
-	}
-	return &baseProfilesExporter{
-		Component: profilesExporter,
-		Profiles: batchperresourceattr.NewMultiBatchPerResourceProfiles(
-			routingKeys, profilesExporter, batchperresourceattr.WithMetadataInjection(),
-		),
-	}, nil
 }
 
 // routingKeys returns the resource attribute keys that select the S3 bucket

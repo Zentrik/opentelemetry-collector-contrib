@@ -54,6 +54,25 @@ func TestCreateLogs(t *testing.T) {
 	require.NotNil(t, exp)
 }
 
+func TestCreateProfiles(t *testing.T) {
+	exp, err := createProfilesExporter(
+		t.Context(),
+		exportertest.NewNopSettings(metadata.Type),
+		createDefaultConfig(),
+	)
+	require.NoError(t, err)
+	assert.True(t, exp.Capabilities().MutatesData)
+}
+
+func TestUnsupportedProfilesRouting(t *testing.T) {
+	for _, routing := range []ResourceAttrsToS3{{S3Bucket: "bucket"}, {S3Prefix: "prefix"}} {
+		cfg := createDefaultConfig().(*Config)
+		cfg.ResourceAttrsToS3 = routing
+		_, err := createProfilesExporter(t.Context(), exportertest.NewNopSettings(metadata.Type), cfg)
+		require.ErrorContains(t, err, "resource_attrs_to_s3 is not supported for profiles")
+	}
+}
+
 func TestUnsupportedProfilesEncoding(t *testing.T) {
 	set := exportertest.NewNopSettings(metadata.Type)
 	cfg := createDefaultConfig().(*Config)

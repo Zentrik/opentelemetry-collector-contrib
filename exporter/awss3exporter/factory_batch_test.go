@@ -116,40 +116,30 @@ func TestProfilesRoundTrip(t *testing.T) {
 			cfg := newBatchTestConfig(server.URL)
 			cfg.MarshalerName = format
 			cfg.S3Uploader.Compression = "zstd"
-			cfg.ResourceAttrsToS3.S3Prefix = "s3.prefix"
+			cfg.S3Uploader.S3Prefix = "cpu"
 			enableQueueBatching(cfg)
-
-			pd := testdata.GenerateProfiles(1)
-			rps := pd.ResourceProfiles()
-			rps.At(0).CopyTo(rps.AppendEmpty())
-			rps.At(0).Resource().Attributes().PutStr("s3.prefix", "a")
-			rps.At(1).Resource().Attributes().PutStr("s3.prefix", "b")
 
 			exp, err := NewFactory().(xexporter.Factory).CreateProfiles(t.Context(), exportertest.NewNopSettings(metadata.Type), cfg)
 			require.NoError(t, err)
 			require.NoError(t, exp.Start(t.Context(), componenttest.NewNopHost()))
-			require.NoError(t, exp.ConsumeProfiles(t.Context(), pd))
+			for range 2 {
+				require.NoError(t, exp.ConsumeProfiles(t.Context(), testdata.GenerateProfiles(1)))
+			}
 			require.NoError(t, exp.Shutdown(t.Context()))
 
 			got := uploads()
-			require.Len(t, got, 2)
+			require.Len(t, got, 1)
+			assert.Equal(t, cfg.S3Uploader.S3Bucket, got[0].bucket)
+			assert.True(t, strings.HasPrefix(got[0].key, "cpu/profiles_"), "unexpected key %q", got[0].key)
+
 			z, err := zstd.NewReader(nil)
 			require.NoError(t, err)
 			defer z.Close()
-			var prefixes []string
-			for _, obj := range got {
-				buf, err := z.DecodeAll([]byte(obj.body), nil)
-				require.NoError(t, err)
-				data, err := decoder.UnmarshalProfiles(buf)
-				require.NoError(t, err)
-				require.Equal(t, 1, data.SampleCount())
-				require.Equal(t, 2, data.Dictionary().StackTable().Len())
-				prefix, ok := data.ResourceProfiles().At(0).Resource().Attributes().Get("s3.prefix")
-				require.True(t, ok)
-				assert.True(t, strings.HasPrefix(obj.key, prefix.Str()+"/profiles_"), "unexpected key %q for prefix %q", obj.key, prefix.Str())
-				prefixes = append(prefixes, prefix.Str())
-			}
-			assert.ElementsMatch(t, []string{"a", "b"}, prefixes)
+			buf, err := z.DecodeAll([]byte(got[0].body), nil)
+			require.NoError(t, err)
+			data, err := decoder.UnmarshalProfiles(buf)
+			require.NoError(t, err)
+			assert.Equal(t, 2, data.SampleCount())
 		})
 	}
 }
