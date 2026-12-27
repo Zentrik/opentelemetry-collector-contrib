@@ -65,14 +65,9 @@ func (e *s3Exporter) start(ctx context.Context, host component.Host) error {
 	var m marshaler
 	var err error
 	if e.config.Encoding != nil {
-		enc, err := newMarshalerFromEncoding(e.config.Encoding, e.config.EncodingFileExtension, host, e.logger)
-		if err != nil {
+		if m, err = newMarshalerFromEncoding(e.config.Encoding, e.config.EncodingFileExtension, e.signalType, host, e.logger); err != nil {
 			return err
 		}
-		if e.signalType == "profiles" && enc.profilesMarshaler == nil {
-			return fmt.Errorf("encoding %q does not support profiles", e.config.Encoding)
-		}
-		m = enc
 	} else {
 		if m, err = newMarshaler(e.config.MarshalerName, e.logger); err != nil {
 			return fmt.Errorf("unknown marshaler %q", e.config.MarshalerName)

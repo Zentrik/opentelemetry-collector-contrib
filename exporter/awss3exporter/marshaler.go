@@ -26,17 +26,26 @@ type marshaler interface {
 
 var ErrUnknownMarshaler = errors.New("unknown marshaler")
 
-func newMarshalerFromEncoding(encoding *component.ID, fileFormat string, host component.Host, logger *zap.Logger) (*s3Marshaler, error) {
+func newMarshalerFromEncoding(encoding *component.ID, fileFormat, signalType string, host component.Host, logger *zap.Logger) (marshaler, error) {
 	marshaler := &s3Marshaler{logger: logger}
 	e, ok := host.GetExtensions()[*encoding]
 	if !ok {
 		return nil, fmt.Errorf("unknown encoding %q", encoding)
 	}
-	// cast with ok to avoid panics.
-	marshaler.logsMarshaler, _ = e.(plog.Marshaler)
-	marshaler.metricsMarshaler, _ = e.(pmetric.Marshaler)
-	marshaler.tracesMarshaler, _ = e.(ptrace.Marshaler)
-	marshaler.profilesMarshaler, _ = e.(pprofile.Marshaler)
+	var supported bool
+	switch signalType {
+	case "logs":
+		marshaler.logsMarshaler, supported = e.(plog.Marshaler)
+	case "metrics":
+		marshaler.metricsMarshaler, supported = e.(pmetric.Marshaler)
+	case "traces":
+		marshaler.tracesMarshaler, supported = e.(ptrace.Marshaler)
+	case "profiles":
+		marshaler.profilesMarshaler, supported = e.(pprofile.Marshaler)
+	}
+	if !supported {
+		return nil, fmt.Errorf("encoding %q does not support %s", encoding, signalType)
+	}
 	marshaler.fileFormat = fileFormat
 	marshaler.IsCompressed = false
 	return marshaler, nil
