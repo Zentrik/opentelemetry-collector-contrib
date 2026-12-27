@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/pdata/plog"
 	"go.opentelemetry.io/collector/pdata/pmetric"
+	"go.opentelemetry.io/collector/pdata/pprofile"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.uber.org/zap"
 
@@ -147,6 +148,24 @@ func TestEmptyTelemetryDoesNotPanic(t *testing.T) {
 		assert.NoError(t, err)
 	})
 	assert.Equal(t, 0, writer.uploadCalls, "Upload should not be called for empty traces")
+
+	assert.NoError(t, exporter.ConsumeProfiles(ctx, pprofile.NewProfiles()))
+	assert.Zero(t, writer.uploadCalls, "Upload should not be called for empty profiles")
+}
+
+func TestProfilesRetryPreservesRouting(t *testing.T) {
+	m, err := newMarshaler(OtlpProtobuf, zap.NewNop())
+	require.NoError(t, err)
+	cfg := createDefaultConfig().(*Config)
+	cfg.ResourceAttrsToS3.S3Bucket = s3BucketKey
+	writer := &recordingWriter{}
+	exp := &s3Exporter{config: cfg, uploader: writer, marshaler: m}
+	pd := pprofile.NewProfiles()
+	pd.ResourceProfiles().AppendEmpty().Resource().Attributes().PutStr(s3BucketKey, overrideBucket)
+	for range 2 {
+		require.NoError(t, exp.ConsumeProfiles(t.Context(), pd))
+		assert.Equal(t, overrideBucket, writer.uploadOpts.OverrideBucket)
+	}
 }
 
 func TestConsumeMetrics(t *testing.T) {

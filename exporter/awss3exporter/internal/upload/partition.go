@@ -46,7 +46,7 @@ type PartitionKeyBuilder struct {
 	// the content to s3
 	FileFormat string
 	// Metadata provides additional details regarding the file
-	// Expected to be one of "metrics", "traces", or "logs"
+	// Expected to be one of "metrics", "traces", "logs", or "profiles"
 	Metadata string
 	// Compression is the algorithm applied by the uploader. It determines the
 	// object key suffix and, where applicable, the HTTP Content-Encoding.

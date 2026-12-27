@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/component/componenttest"
 	"go.opentelemetry.io/collector/exporter/exportertest"
 
@@ -51,6 +52,22 @@ func TestCreateLogs(t *testing.T) {
 	)
 	assert.NoError(t, err)
 	require.NotNil(t, exp)
+}
+
+func TestUnsupportedProfilesEncoding(t *testing.T) {
+	set := exportertest.NewNopSettings(metadata.Type)
+	cfg := createDefaultConfig().(*Config)
+	for _, format := range []MarshalerType{SumoIC, Body} {
+		cfg.MarshalerName = format
+		_, err := createProfilesExporter(t.Context(), set, cfg)
+		require.Error(t, err)
+	}
+	id := component.MustNewID("foo")
+	cfg.Encoding = &id
+	exp, err := createProfilesExporter(t.Context(), set, cfg)
+	require.NoError(t, err)
+	require.ErrorContains(t, exp.Start(t.Context(), hostWithExtensions{}), "does not support profiles")
+	require.NoError(t, exp.Shutdown(t.Context()))
 }
 
 func TestUnsupportedMarshalerOptions(t *testing.T) {

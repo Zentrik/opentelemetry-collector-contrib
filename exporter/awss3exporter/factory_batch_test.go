@@ -13,13 +13,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/component/componenttest"
 	"go.opentelemetry.io/collector/config/configoptional"
 	"go.opentelemetry.io/collector/exporter/exporterhelper"
 	"go.opentelemetry.io/collector/exporter/exportertest"
+	"go.opentelemetry.io/collector/exporter/xexporter"
 	"go.opentelemetry.io/collector/pdata/plog"
+	"go.opentelemetry.io/collector/pdata/pprofile"
+	"go.opentelemetry.io/collector/pdata/testdata"
 
 	"github.com/open-telemetry/opentelemetry-collector-contrib/exporter/awss3exporter/internal/metadata"
 )
@@ -100,6 +104,54 @@ func exportLogs(t *testing.T, cfg *Config, ld plog.Logs) {
 	require.NoError(t, exp.ConsumeLogs(t.Context(), ld))
 	// Shutdown flushes the queue and any pending batch.
 	require.NoError(t, exp.Shutdown(t.Context()))
+}
+
+func TestProfilesRoundTrip(t *testing.T) {
+	for format, decoder := range map[MarshalerType]pprofile.Unmarshaler{
+		OtlpProtobuf: &pprofile.ProtoUnmarshaler{},
+		OtlpJSON:     &pprofile.JSONUnmarshaler{},
+	} {
+		t.Run(string(format), func(t *testing.T) {
+			server, uploads := newFakeS3(t)
+			cfg := newBatchTestConfig(server.URL)
+			cfg.MarshalerName = format
+			cfg.S3Uploader.Compression = "zstd"
+			cfg.ResourceAttrsToS3.S3Prefix = "s3.prefix"
+			enableQueueBatching(cfg)
+
+			pd := testdata.GenerateProfiles(1)
+			rps := pd.ResourceProfiles()
+			rps.At(0).CopyTo(rps.AppendEmpty())
+			rps.At(0).Resource().Attributes().PutStr("s3.prefix", "a")
+			rps.At(1).Resource().Attributes().PutStr("s3.prefix", "b")
+
+			exp, err := NewFactory().(xexporter.Factory).CreateProfiles(t.Context(), exportertest.NewNopSettings(metadata.Type), cfg)
+			require.NoError(t, err)
+			require.NoError(t, exp.Start(t.Context(), componenttest.NewNopHost()))
+			require.NoError(t, exp.ConsumeProfiles(t.Context(), pd))
+			require.NoError(t, exp.Shutdown(t.Context()))
+
+			got := uploads()
+			require.Len(t, got, 2)
+			z, err := zstd.NewReader(nil)
+			require.NoError(t, err)
+			defer z.Close()
+			var prefixes []string
+			for _, obj := range got {
+				buf, err := z.DecodeAll([]byte(obj.body), nil)
+				require.NoError(t, err)
+				data, err := decoder.UnmarshalProfiles(buf)
+				require.NoError(t, err)
+				require.Equal(t, 1, data.SampleCount())
+				require.Equal(t, 2, data.Dictionary().StackTable().Len())
+				prefix, ok := data.ResourceProfiles().At(0).Resource().Attributes().Get("s3.prefix")
+				require.True(t, ok)
+				assert.True(t, strings.HasPrefix(obj.key, prefix.Str()+"/profiles_"), "unexpected key %q for prefix %q", obj.key, prefix.Str())
+				prefixes = append(prefixes, prefix.Str())
+			}
+			assert.ElementsMatch(t, []string{"a", "b"}, prefixes)
+		})
+	}
 }
 
 func TestResourceAttrsToS3PrefixWithQueueBatching(t *testing.T) {

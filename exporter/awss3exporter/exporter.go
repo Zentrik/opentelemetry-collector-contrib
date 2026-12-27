@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/plog"
 	"go.opentelemetry.io/collector/pdata/pmetric"
+	"go.opentelemetry.io/collector/pdata/pprofile"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.uber.org/zap"
 
@@ -64,9 +65,14 @@ func (e *s3Exporter) start(ctx context.Context, host component.Host) error {
 	var m marshaler
 	var err error
 	if e.config.Encoding != nil {
-		if m, err = newMarshalerFromEncoding(e.config.Encoding, e.config.EncodingFileExtension, host, e.logger); err != nil {
+		enc, err := newMarshalerFromEncoding(e.config.Encoding, e.config.EncodingFileExtension, host, e.logger)
+		if err != nil {
 			return err
 		}
+		if e.signalType == "profiles" && enc.profilesMarshaler == nil {
+			return fmt.Errorf("encoding %q does not support profiles", e.config.Encoding)
+		}
+		m = enc
 	} else {
 		if m, err = newMarshaler(e.config.MarshalerName, e.logger); err != nil {
 			return fmt.Errorf("unknown marshaler %q", e.config.MarshalerName)
@@ -114,6 +120,26 @@ func (e *s3Exporter) ConsumeLogs(ctx context.Context, logs plog.Logs) error {
 	uploadOpts := e.getUploadOpts(logs.ResourceLogs().At(0).Resource())
 
 	return e.uploader.Upload(ctx, buf, uploadOpts)
+}
+
+func (e *s3Exporter) ConsumeProfiles(ctx context.Context, pd pprofile.Profiles) error {
+	if pd.ResourceProfiles().Len() == 0 {
+		return nil
+	}
+
+	opts := e.getUploadOpts(pd.ResourceProfiles().At(0).Resource())
+	// OTLP profile marshalers replace string attributes with dictionary references.
+	// Preserve the original request (including its routing attributes) for retries.
+	if !pd.IsReadOnly() {
+		cloned := pprofile.NewProfiles()
+		pd.CopyTo(cloned)
+		pd = cloned
+	}
+	buf, err := e.marshaler.MarshalProfiles(pd)
+	if err != nil {
+		return err
+	}
+	return e.uploader.Upload(ctx, buf, opts)
 }
 
 func (e *s3Exporter) ConsumeTraces(ctx context.Context, traces ptrace.Traces) error {

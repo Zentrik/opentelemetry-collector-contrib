@@ -13,8 +13,11 @@ import (
 	"go.opentelemetry.io/collector/config/configoptional"
 	"go.opentelemetry.io/collector/config/configretry"
 	"go.opentelemetry.io/collector/consumer"
+	"go.opentelemetry.io/collector/consumer/xconsumer"
 	"go.opentelemetry.io/collector/exporter"
 	"go.opentelemetry.io/collector/exporter/exporterhelper"
+	"go.opentelemetry.io/collector/exporter/exporterhelper/xexporterhelper"
+	"go.opentelemetry.io/collector/exporter/xexporter"
 
 	"github.com/open-telemetry/opentelemetry-collector-contrib/exporter/awss3exporter/internal/metadata"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/batchperresourceattr"
@@ -38,14 +41,20 @@ type baseTracesExporter struct {
 	consumer.Traces
 }
 
+type baseProfilesExporter struct {
+	component.Component
+	xconsumer.Profiles
+}
+
 // NewFactory creates a factory for S3 exporter.
 func NewFactory() exporter.Factory {
-	return exporter.NewFactory(
+	return xexporter.NewFactory(
 		metadata.Type,
 		createDefaultConfig,
-		exporter.WithTraces(createTracesExporter, metadata.TracesStability),
-		exporter.WithLogs(createLogsExporter, metadata.LogsStability),
-		exporter.WithMetrics(createMetricsExporter, metadata.MetricsStability),
+		xexporter.WithTraces(createTracesExporter, metadata.TracesStability),
+		xexporter.WithLogs(createLogsExporter, metadata.LogsStability),
+		xexporter.WithMetrics(createMetricsExporter, metadata.MetricsStability),
+		xexporter.WithProfiles(createProfilesExporter, metadata.ProfilesStability),
 	)
 }
 
@@ -197,6 +206,41 @@ func createTracesExporter(ctx context.Context,
 		),
 	}
 	return wrapped, nil
+}
+
+func createProfilesExporter(ctx context.Context,
+	params exporter.Settings,
+	config component.Config,
+) (xexporter.Profiles, error) {
+	cfg, err := checkAndCastConfig(config)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Encoding == nil && (cfg.MarshalerName == SumoIC || cfg.MarshalerName == Body) {
+		return nil, errors.New("profiles require otlp_proto, otlp_json or a compatible encoding extension")
+	}
+
+	s3Exporter := newS3Exporter(cfg, "profiles", params)
+	profilesExporter, err := xexporterhelper.NewProfiles(ctx, params, cfg, s3Exporter.ConsumeProfiles,
+		exporterhelper.WithStart(s3Exporter.start),
+		exporterhelper.WithQueue(s3QueueSettings(cfg)),
+		exporterhelper.WithRetry(cfg.BackOffConfig),
+		exporterhelper.WithTimeout(cfg.TimeoutSettings),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	routingKeys := cfg.ResourceAttrsToS3.routingKeys()
+	if len(routingKeys) == 0 {
+		return profilesExporter, nil
+	}
+	return &baseProfilesExporter{
+		Component: profilesExporter,
+		Profiles: batchperresourceattr.NewMultiBatchPerResourceProfiles(
+			routingKeys, profilesExporter, batchperresourceattr.WithMetadataInjection(),
+		),
+	}, nil
 }
 
 // routingKeys returns the resource attribute keys that select the S3 bucket
