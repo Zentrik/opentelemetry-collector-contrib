@@ -6,17 +6,19 @@ package awss3exporter // import "github.com/open-telemetry/opentelemetry-collect
 import (
 	"go.opentelemetry.io/collector/pdata/plog"
 	"go.opentelemetry.io/collector/pdata/pmetric"
+	"go.opentelemetry.io/collector/pdata/pprofile"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.uber.org/zap"
 )
 
 type s3Marshaler struct {
-	logsMarshaler    plog.Marshaler
-	tracesMarshaler  ptrace.Marshaler
-	metricsMarshaler pmetric.Marshaler
-	logger           *zap.Logger
-	fileFormat       string
-	IsCompressed     bool
+	logsMarshaler     plog.Marshaler
+	tracesMarshaler   ptrace.Marshaler
+	metricsMarshaler  pmetric.Marshaler
+	profilesMarshaler pprofile.Marshaler
+	logger            *zap.Logger
+	fileFormat        string
+	IsCompressed      bool
 }
 
 func (marshaler *s3Marshaler) MarshalTraces(td ptrace.Traces) ([]byte, error) {
@@ -29,6 +31,10 @@ func (marshaler *s3Marshaler) MarshalLogs(ld plog.Logs) ([]byte, error) {
 
 func (marshaler *s3Marshaler) MarshalMetrics(md pmetric.Metrics) ([]byte, error) {
 	return marshaler.metricsMarshaler.MarshalMetrics(md)
+}
+
+func (marshaler *s3Marshaler) MarshalProfiles(pd pprofile.Profiles) ([]byte, error) {
+	return marshaler.profilesMarshaler.MarshalProfiles(pd)
 }
 
 func (marshaler *s3Marshaler) format() string {

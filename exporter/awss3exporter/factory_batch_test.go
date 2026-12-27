@@ -13,13 +13,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/component/componenttest"
 	"go.opentelemetry.io/collector/config/configoptional"
 	"go.opentelemetry.io/collector/exporter/exporterhelper"
 	"go.opentelemetry.io/collector/exporter/exportertest"
+	"go.opentelemetry.io/collector/exporter/xexporter"
 	"go.opentelemetry.io/collector/pdata/plog"
+	"go.opentelemetry.io/collector/pdata/pprofile"
+	"go.opentelemetry.io/collector/pdata/testdata"
 
 	"github.com/open-telemetry/opentelemetry-collector-contrib/exporter/awss3exporter/internal/metadata"
 )
@@ -100,6 +104,44 @@ func exportLogs(t *testing.T, cfg *Config, ld plog.Logs) {
 	require.NoError(t, exp.ConsumeLogs(t.Context(), ld))
 	// Shutdown flushes the queue and any pending batch.
 	require.NoError(t, exp.Shutdown(t.Context()))
+}
+
+func TestProfilesRoundTrip(t *testing.T) {
+	for format, decoder := range map[MarshalerType]pprofile.Unmarshaler{
+		OtlpProtobuf: &pprofile.ProtoUnmarshaler{},
+		OtlpJSON:     &pprofile.JSONUnmarshaler{},
+	} {
+		t.Run(string(format), func(t *testing.T) {
+			server, uploads := newFakeS3(t)
+			cfg := newBatchTestConfig(server.URL)
+			cfg.MarshalerName = format
+			cfg.S3Uploader.Compression = "zstd"
+			cfg.S3Uploader.S3Prefix = "cpu"
+			enableQueueBatching(cfg)
+
+			exp, err := NewFactory().(xexporter.Factory).CreateProfiles(t.Context(), exportertest.NewNopSettings(metadata.Type), cfg)
+			require.NoError(t, err)
+			require.NoError(t, exp.Start(t.Context(), componenttest.NewNopHost()))
+			for range 2 {
+				require.NoError(t, exp.ConsumeProfiles(t.Context(), testdata.GenerateProfiles(1)))
+			}
+			require.NoError(t, exp.Shutdown(t.Context()))
+
+			got := uploads()
+			require.Len(t, got, 1)
+			assert.Equal(t, cfg.S3Uploader.S3Bucket, got[0].bucket)
+			assert.True(t, strings.HasPrefix(got[0].key, "cpu/profiles_"), "unexpected key %q", got[0].key)
+
+			z, err := zstd.NewReader(nil)
+			require.NoError(t, err)
+			defer z.Close()
+			buf, err := z.DecodeAll([]byte(got[0].body), nil)
+			require.NoError(t, err)
+			data, err := decoder.UnmarshalProfiles(buf)
+			require.NoError(t, err)
+			assert.Equal(t, 2, data.SampleCount())
+		})
+	}
 }
 
 func TestResourceAttrsToS3PrefixWithQueueBatching(t *testing.T) {

@@ -216,6 +216,8 @@ go.opentelemetry.io/collector/consumer v1.73.1-0.20261218190251-85ffb9cdea48 h1:
 go.opentelemetry.io/collector/consumer v1.73.1-0.20261218190251-85ffb9cdea48/go.mod h1:C944r1vARzYqiwIZwRBUTTgrQ/t5HeD+yu5BnWfGzfM=
 go.opentelemetry.io/collector/consumer/consumererror v0.167.1-0.20261218190251-85ffb9cdea48 h1:hh+hx/yv+mQRgs1XKyR5nPA9vTDckI24ILtLPyT/K8c=
 go.opentelemetry.io/collector/consumer/consumererror v0.167.1-0.20261218190251-85ffb9cdea48/go.mod h1:++QDxZN3piqRVYKlEcDKTKzRw75m8ji2cSRjRRDRy1U=
+go.opentelemetry.io/collector/consumer/consumererror/xconsumererror v0.167.1-0.20261218190251-85ffb9cdea48 h1:zVDUtMTEuVbbySkFm2Wia/MHIRYJGQTrx9iYgAFmzIg=
+go.opentelemetry.io/collector/consumer/consumererror/xconsumererror v0.167.1-0.20261218190251-85ffb9cdea48/go.mod h1:rpGALdKvUujfHSYJ/fwRWHz2zBFHvg678ne1+6rIofk=
 go.opentelemetry.io/collector/consumer/consumertest v0.167.1-0.20261218190251-85ffb9cdea48 h1:tCL328ML92wDQ6hKRreQejWoCM65I3xAEEdDcpwojKk=
 go.opentelemetry.io/collector/consumer/consumertest v0.167.1-0.20261218190251-85ffb9cdea48/go.mod h1:syQLoDxIoBgbrc90YZWwVJi4N6WE3fZ7eJmSkUUerAY=
 go.opentelemetry.io/collector/consumer/xconsumer v0.167.1-0.20261218190251-85ffb9cdea48 h1:JckQ00WvYkd4ux+PT2V+J0W1p9x+kjJtQpAmJqWW2MY=
@@ -224,6 +226,8 @@ go.opentelemetry.io/collector/exporter v1.73.1-0.20261218190251-85ffb9cdea48 h1:
 go.opentelemetry.io/collector/exporter v1.73.1-0.20261218190251-85ffb9cdea48/go.mod h1:WR9vTgyKxI9KoRmz0xB+a8BUhf/u9FWzRFQlG3uwo+A=
 go.opentelemetry.io/collector/exporter/exporterhelper v0.167.1-0.20261218190251-85ffb9cdea48 h1:Phg3dmgh+dy/EtOrE2Q77psG/M4tjLMJxhiFpQWVgFY=
 go.opentelemetry.io/collector/exporter/exporterhelper v0.167.1-0.20261218190251-85ffb9cdea48/go.mod h1:Ev5KvdhX7gupxRiHrj8VjlGHxLnhBFjOKEr+uSZnKrI=
+go.opentelemetry.io/collector/exporter/exporterhelper/xexporterhelper v0.167.1-0.20261218190251-85ffb9cdea48 h1:+6vX0uElYXjvdQ+1w3PDQ+KrSx71Ptf8X4qPECNQ+fc=
+go.opentelemetry.io/collector/exporter/exporterhelper/xexporterhelper v0.167.1-0.20261218190251-85ffb9cdea48/go.mod h1:WjtD6ez6Z1PX66cw9pFTvgD9ujUIAp9na7nlYSQ5Vfk=
 go.opentelemetry.io/collector/exporter/exportertest v0.167.1-0.20261218190251-85ffb9cdea48 h1:wT9gd/uXUDe2bkQ4461aP9FhUIW07pCqRw/9UFPrIXA=
 go.opentelemetry.io/collector/exporter/exportertest v0.167.1-0.20261218190251-85ffb9cdea48/go.mod h1:LMl31yoti7y3C1Ibp9LChRlDW5gIPTEqhYonzWwC9Ts=
 go.opentelemetry.io/collector/exporter/xexporter v0.167.1-0.20261218190251-85ffb9cdea48 h1:4wXA/iRz/mttlfkl2fyC61qwwhdTDdIf06u7oORJpbo=

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/pdata/plog"
 	"go.opentelemetry.io/collector/pdata/pmetric"
+	"go.opentelemetry.io/collector/pdata/pprofile"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.uber.org/zap"
 
@@ -147,6 +148,13 @@ func TestEmptyTelemetryDoesNotPanic(t *testing.T) {
 		assert.NoError(t, err)
 	})
 	assert.Equal(t, 0, writer.uploadCalls, "Upload should not be called for empty traces")
+
+	// Empty profiles
+	assert.NotPanics(t, func() {
+		err := exporter.ConsumeProfiles(ctx, pprofile.NewProfiles())
+		assert.NoError(t, err)
+	})
+	assert.Equal(t, 0, writer.uploadCalls, "Upload should not be called for empty profiles")
 }
 
 func TestConsumeMetrics(t *testing.T) {

@@ -1,0 +1,5 @@
+change_type: enhancement
+component: exporter/awss3
+note: Add support for exporting OTLP profiles to S3.
+issues: [1] # Replace with the upstream PR number when submitting.
+change_logs: [user]

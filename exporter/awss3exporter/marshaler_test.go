@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/component/componenttest"
+	"go.opentelemetry.io/collector/pdata/plog"
 	"go.uber.org/zap"
 )
 
@@ -52,11 +53,13 @@ type hostWithExtensions struct {
 
 func (h hostWithExtensions) GetExtensions() map[component.ID]component.Component {
 	return map[component.ID]component.Component{
-		component.MustNewID("foo"): h.encoding,
+		component.MustNewID("foo"): &h.encoding,
 	}
 }
 
-type encodingExtension struct{}
+type encodingExtension struct {
+	plog.ProtoMarshaler
+}
 
 func (encodingExtension) Start(context.Context, component.Host) error {
 	panic("unsupported")
@@ -73,13 +76,13 @@ func TestMarshalerFromEncoding(t *testing.T) {
 		host := hostWithExtensions{
 			encoding: encodingExtension{},
 		}
-		m, err := newMarshalerFromEncoding(&id, "myext", host, zap.NewNop())
+		m, err := newMarshalerFromEncoding(&id, "myext", "logs", host, zap.NewNop())
 		assert.NoError(t, err)
 		require.NotNil(t, m)
 		assert.Equal(t, "myext", m.format())
 	}
 	{
-		m, err := newMarshalerFromEncoding(&id, "", componenttest.NewNopHost(), zap.NewNop())
+		m, err := newMarshalerFromEncoding(&id, "", "logs", componenttest.NewNopHost(), zap.NewNop())
 		assert.EqualError(t, err, `unknown encoding "foo"`)
 		require.Nil(t, m)
 	}

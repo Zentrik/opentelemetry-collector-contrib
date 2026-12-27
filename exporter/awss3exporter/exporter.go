@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/plog"
 	"go.opentelemetry.io/collector/pdata/pmetric"
+	"go.opentelemetry.io/collector/pdata/pprofile"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.uber.org/zap"
 
@@ -64,7 +65,7 @@ func (e *s3Exporter) start(ctx context.Context, host component.Host) error {
 	var m marshaler
 	var err error
 	if e.config.Encoding != nil {
-		if m, err = newMarshalerFromEncoding(e.config.Encoding, e.config.EncodingFileExtension, host, e.logger); err != nil {
+		if m, err = newMarshalerFromEncoding(e.config.Encoding, e.config.EncodingFileExtension, e.signalType, host, e.logger); err != nil {
 			return err
 		}
 	} else {
@@ -83,8 +84,9 @@ func (e *s3Exporter) start(ctx context.Context, host component.Host) error {
 	return nil
 }
 
-func (*s3Exporter) Capabilities() consumer.Capabilities {
-	return consumer.Capabilities{MutatesData: false}
+func (e *s3Exporter) Capabilities() consumer.Capabilities {
+	// OTLP profile marshalers replace strings with dictionary references in place.
+	return consumer.Capabilities{MutatesData: e.signalType == "profiles"}
 }
 
 func (e *s3Exporter) ConsumeMetrics(ctx context.Context, md pmetric.Metrics) error {
@@ -114,6 +116,18 @@ func (e *s3Exporter) ConsumeLogs(ctx context.Context, logs plog.Logs) error {
 	uploadOpts := e.getUploadOpts(logs.ResourceLogs().At(0).Resource())
 
 	return e.uploader.Upload(ctx, buf, uploadOpts)
+}
+
+func (e *s3Exporter) ConsumeProfiles(ctx context.Context, pd pprofile.Profiles) error {
+	if pd.ResourceProfiles().Len() == 0 {
+		return nil
+	}
+
+	buf, err := e.marshaler.MarshalProfiles(pd)
+	if err != nil {
+		return err
+	}
+	return e.uploader.Upload(ctx, buf, nil)
 }
 
 func (e *s3Exporter) ConsumeTraces(ctx context.Context, traces ptrace.Traces) error {
